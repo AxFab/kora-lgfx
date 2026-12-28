@@ -192,7 +192,7 @@ int kdb_layout_alt_US_international[][4] = {
     { 'a', '^', 0xE2, 0xC2 },
     { 'a', '"', 0xE4, 0xC4 },
     { 'a', '~', 0xE3, 0xC3 },
-    { 'a', '°', 0xE5, 0xC5 },
+    { 'a', 0xB0, 0xE5, 0xC5 },
 
     { 'c', '\'', 0xE7, 0xC7 },
     { 'n', '~', 0xF1, 0xD1 },
@@ -224,9 +224,9 @@ int gfx_keyboard_down(int key, gfx_seat_t *seat, int *key2)
     if (seat->kdb_status & KMOD_RALT) {
         seat->kdb_altkey = 0;
         s += 2;
-    } else if (seat->kdb_altkey != 0) { // Alternative keys
+    } else if (seat->kdb_altkey != 0 && seat->kdb_layout[key * 4] < KEY_UNICODE_MAX) { // Alternative keys
         int ch = seat->kdb_layout[key * 4 + 0];
-        if (key == '\033') { // Escape
+        if (ch == '\033') { // Escape
             seat->kdb_altkey = 0;
             return 0;
         } else if (ch == ' ') { // Space
@@ -252,6 +252,11 @@ int gfx_keyboard_down(int key, gfx_seat_t *seat, int *key2)
 
         *key2 = seat->kdb_altkey;
         seat->kdb_altkey = 0;
+        ch = seat->kdb_layout[key * 4 + s];
+        if (ch < 0) { // Another alternative key
+            seat->kdb_altkey = -ch;
+            return 0;
+        }
         return ch;
     }
 

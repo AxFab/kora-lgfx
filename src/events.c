@@ -34,6 +34,8 @@ LIBAPI void gfx_handle(gfx_msg_t *msg)
     gfx_seat_t *seat = gfx ? gfx->seat : NULL;
     if (seat)
         seat->rel_x = seat->rel_y = 0;
+    else if (msg->message != GFX_EV_RESIZE)
+        return; // Those events only update the seat of a window
 
     switch (msg->message) {
     // TODO - Drag&Drop, Exposed/Hidden, MouseOver/out,
@@ -69,6 +71,8 @@ LIBAPI void gfx_handle(gfx_msg_t *msg)
         key = gfx_keyboard_up(msg->param1, seat);
         break;
     case GFX_EV_RESIZE:
+        if (gfx == NULL)
+            break;
         gfx_resize(gfx, msg->param1 & 0xffff, msg->param1 >> 16);
         break;
     default:
@@ -81,14 +85,16 @@ LIBAPI void gfx_handle(gfx_msg_t *msg)
 
 #define MSG_POOL_SIZE 16
 gfx_msg_t msg_pool[MSG_POOL_SIZE];
-int msg_ptr = 0;
+int msg_ptr = 0; // Oldest message
+int msg_cnt = 0; // Number of messages
 
 int gfx_poll(gfx_msg_t *msg)
 {
     for (;;) {
-        if (msg_ptr > 0) {
-            msg_ptr--;
+        if (msg_cnt > 0) {
             memcpy(msg, &msg_pool[msg_ptr], sizeof(*msg));
+            msg_ptr = (msg_ptr + 1) % MSG_POOL_SIZE;
+            msg_cnt--;
             return 0;
         }
 
@@ -102,13 +108,15 @@ int gfx_poll(gfx_msg_t *msg)
 
 int gfx_push(gfx_t *gfx, int type, int param1, int param2)
 {
-    if (msg_ptr >= MSG_POOL_SIZE)
+    if (msg_cnt >= MSG_POOL_SIZE)
         return -1;
-    gfx_msg_t *msg = &msg_pool[msg_ptr++];
+    gfx_msg_t *msg = &msg_pool[(msg_ptr + msg_cnt) % MSG_POOL_SIZE];
     msg->message = type;
+    msg->window = 0;
     msg->param1 = param1;
     msg->param2 = param2;
     msg->gfx = gfx;
+    msg_cnt++;
     return 0;
 }
 

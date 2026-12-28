@@ -139,7 +139,7 @@ LIBAPI uint32_t gfx_selected_blend(uint32_t low, uint32_t upr)
 LIBAPI uint32_t gfx_select_color(uint32_t color)
 {
     uint32_t val = __selected_color;
-    __selected_color = val;
+    __selected_color = color & 0xffffff;
     return val;
 }
 
@@ -184,10 +184,17 @@ LIBAPI void gfx_blit(gfx_t *dst, gfx_t *src, gfx_blend_t mode, const gfx_clip_t 
     int miny = clip == NULL ? 0 : MAX(0, clip->top);
     int maxy = clip == NULL ? dst->height : MIN(dst->height, clip->bottom);
 
-    int dx = clip == NULL ? 0 : -clip->left;
-    int dy = clip == NULL ? 0 : -clip->top;
-    maxx = MIN(maxx, clip == NULL ? minx + src->width : minx + clip->left + dx + src->width);
-    maxy = MIN(maxy, clip == NULL ? miny + src->height : miny + clip->top + dy + src->height);
+    // Part of the source to copy
+    int sminx = clip_src == NULL ? 0 : MAX(0, clip_src->left);
+    int smaxx = clip_src == NULL ? src->width : MIN(src->width, clip_src->right);
+    int sminy = clip_src == NULL ? 0 : MAX(0, clip_src->top);
+    int smaxy = clip_src == NULL ? src->height : MIN(src->height, clip_src->bottom);
+
+    // Add those to a position on the destination to get the one on the source
+    int dx = sminx - (clip == NULL ? 0 : clip->left);
+    int dy = sminy - (clip == NULL ? 0 : clip->top);
+    maxx = MIN(maxx, smaxx - dx);
+    maxy = MIN(maxy, smaxy - dy);
 
     if (minx >= maxx || miny >= maxy)
         return;
@@ -259,30 +266,31 @@ LIBAPI void gfx_blit_scale(gfx_t *dst, gfx_t *src, gfx_blend_t blend, const gfx_
         sc.bottom = src->height;
     }
 
-    int minx = dc.left;
-    int maxx = dc.right;
-    int miny = dc.top;
-    int maxy = dc.bottom;
+    if (dc.left >= dc.right || dc.top >= dc.bottom || sc.left >= sc.right || sc.top >= sc.bottom)
+        return;
+
+    int minx = MAX(0, dc.left);
+    int maxx = MIN(dst->width, dc.right);
+    int miny = MAX(0, dc.top);
+    int maxy = MIN(dst->height, dc.bottom);
     int i, j, s, t;
 
     float rx = (float)(sc.right - sc.left) / (dc.right - dc.left);
     float ry = (float)(sc.bottom - sc.top) / (dc.bottom - dc.top);
-    float dx = 0;
-    float dy = 0;
 
     for (i = miny; i < maxy; ++i) {
-        int k0 = i * dst->width;
-        float ny = ry * i + dy;
-        float my = ry * (i + 1) + dy;
+        float ny = ry * (i - dc.top);
+        float my = ry * (i - dc.top + 1);
         for (j = minx; j < maxx; ++j) {
-            uint32_t *D = &dst->pixels4[k0 + (minx + j)];
+            uint32_t *D = (uint32_t *)&dst->pixels[i * dst->pitch + j * 4];
+            float A = 0;
             float R = 0;
             float G = 0;
             float B = 0;
 
             float sm = 0;
-            float nx = rx * j + dx;
-            float mx = rx * (j + 1) + dx;
+            float nx = rx * (j - dc.left);
+            float mx = rx * (j - dc.left + 1);
 
             for (t = floor(ny); t < ceil(my); ++t) {
                 for (s = floor(nx); s < ceil(mx); ++s) {
@@ -298,7 +306,12 @@ LIBAPI void gfx_blit_scale(gfx_t *dst, gfx_t *src, gfx_blend_t blend, const gfx_
                     else if (s + 1.f == ceil(mx))
                         r *= mx - (float)s;
 
-                    uint32_t V = src->pixels4[t * src->width + s];
+                    int u = sc.left + s;
+                    int v = sc.top + t;
+                    if (r <= 0 || u < 0 || u >= MIN(sc.right, src->width) || v < 0 || v >= MIN(sc.bottom, src->height))
+                        continue;
+                    uint32_t V = *(uint32_t *)&src->pixels[v * src->pitch + u * 4];
+                    A += GFX_ALPHA(V) * r;
                     R += GFX_RED(V) * r;
                     G += GFX_GREEN(V) * r;
                     B += GFX_BLUE(V) * r;
@@ -306,7 +319,9 @@ LIBAPI void gfx_blit_scale(gfx_t *dst, gfx_t *src, gfx_blend_t blend, const gfx_
                 }
             }
 
-            uint32_t S = GFX_RGB(0xff, (int)(R / sm), (int)(G / sm), (int)(B / sm));
+            if (sm <= 0)
+                continue;
+            uint32_t S = GFX_ARGB((int)(A / sm + 0.5f), (int)(R / sm + 0.5f), (int)(G / sm + 0.5f), (int)(B / sm + 0.5f));
             if (blend == GFX_NOBLEND)
                 *D = S;
             else if (blend == GFX_ALPHA_BLEND)

@@ -21,7 +21,7 @@
 #include <stdlib.h>
 
 typedef struct font_bmp font_bmp_t;
-int gfx_glyph_bitfont(gfx_t *gfx, const font_bmp_t *face, uint32_t unicode, uint32_t fg, uint32_t bg, int x, int y, const gfx_clip_t *clip);
+int gfx_glyph_bitfont(gfx_t *gfx, const font_bmp_t *face, uint32_t unicode, uint32_t fg, const uint32_t *bg, int x, int y, const gfx_clip_t *clip);
 int gfx_mesure_bitfont(const font_bmp_t *face, const char *text, gfx_text_metrics_t *metrics);
 gfx_font_t *gfx_load_bitfont(float size, int style);
 void gfx_clear_bitfont(gfx_font_t *font);
@@ -68,6 +68,10 @@ LIBAPI int unichar(const char **txt)
         }
 
         while (lg-- > 0) {
+            if ((((unsigned char *)str)[0] & 0xc0) != 0x80) { // Truncated sequence
+                charcode = 0xfffd;
+                break;
+            }
             charcode = (charcode << 6) | (((unsigned char *)str)[0] & 0x3f);
             str++;
         }
@@ -86,7 +90,7 @@ LIBAPI int utf8char(int uni, char *buf)
         buf[1] = 0;
         return 1;
     }
-    if (uni < 0x1000) {
+    if (uni < 0x800) {
         buf[0] = 0xc0 | ((uni >> 6) & 0x1f);
         buf[1] = 0x80 | (uni & 0x3f);
         buf[2] = 0;
@@ -103,8 +107,8 @@ LIBAPI int utf8char(int uni, char *buf)
         buf[0] = 0xf0 | ((uni >> 18) & 0x07);
         buf[1] = 0x80 | ((uni >> 12) & 0x3f);
         buf[2] = 0x80 | ((uni >> 6) & 0x3f);
-        buf[2] = 0x80 | (uni & 0x3f);
-        buf[3] = 0;
+        buf[3] = 0x80 | (uni & 0x3f);
+        buf[4] = 0;
         return 4;
     }
     return -1;
@@ -114,7 +118,7 @@ LIBAPI int utf8char(int uni, char *buf)
 LIBAPI int gfx_glyph(gfx_t *gfx, const gfx_font_t *font, uint32_t unicode, uint32_t fg, uint32_t bg, int x, int y, const gfx_clip_t *clip)
 {
     if (font->mode == GFX_FT_BITFONT)
-        return gfx_glyph_bitfont(gfx, font->face, unicode, fg, bg, x, y, clip);
+        return gfx_glyph_bitfont(gfx, font->face, unicode, fg, &bg, x, y, clip);
 #if defined __USE_FREETYPE
     if (font->mode == GFX_FT_FREETYPE) {
         gfx_write_prepare_freetype(font);
@@ -137,7 +141,7 @@ LIBAPI int gfx_write(gfx_t *gfx, const gfx_font_t *font, const char *text, uint3
         if (unicode < 0)
             return -1;
         if (font->mode == GFX_FT_BITFONT)
-            w = gfx_glyph_bitfont(gfx, font->face, unicode, fg, 0, x, y, clip);
+            w = gfx_glyph_bitfont(gfx, font->face, unicode, fg, NULL, x, y, clip);
 #if defined __USE_FREETYPE
         else if (font->mode == GFX_FT_FREETYPE)
             w = gfx_glyph_freetype(gfx, font->face, unicode, fg, 0, x, y, clip);
@@ -158,6 +162,9 @@ LIBAPI gfx_font_t *gfx_font(const char *family, float size, int style)
     else
         font = gfx_load_freetype(family, size, style);
 #endif
+    // This one is always available
+    if (font == NULL)
+        font = gfx_load_bitfont(size, style);
     return font;
 }
 

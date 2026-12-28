@@ -47,8 +47,8 @@
 #define GFX_RED(c)  (((c) >> 16) & 0xff)
 #define GFX_GREEN(c)  (((c) >> 8) & 0xff)
 #define GFX_BLUE(c)  ((c) & 0xff)
-#define GFX_ARGB(a,r,g,b)  ((b & 0xff) | ((g & 0xff) << 8) | ((r & 0xff) << 16) | ((a & 0xff) << 24))
-#define GFX_RGB(a,r,g,b)  ((b & 0xff) | ((g & 0xff) << 8) | ((r & 0xff) << 16) | 0xff000000)
+#define GFX_ARGB(a,r,g,b)  ((uint32_t)(((b) & 0xff) | (((g) & 0xff) << 8) | (((r) & 0xff) << 16) | ((uint32_t)((a) & 0xff) << 24)))
+#define GFX_RGB(a,r,g,b)  GFX_ARGB(0xff, r, g, b)
 
 typedef struct gfx_ctx gfx_ctx_t;
 typedef enum gfx_blend gfx_blend_t;
@@ -207,7 +207,8 @@ struct gfx_placement {
 LIBAPI gfx_ctx_t *gfx_context(const char *name);
 LIBAPI gfx_t *gfx_create_window(int width, int height);
 LIBAPI gfx_t *gfx_create_surface(int width, int height);
-// LIBAPI gfx_t* gfx_open_surface(const char* path);
+LIBAPI gfx_t *gfx_open_surface(const char *path); // Only on Kora
+LIBAPI int gfx_open_input(const char *path, int uid); // Only on Kora
 LIBAPI void gfx_destroy(gfx_t *gfx);
 LIBAPI gfx_t *gfx_load_image(const char *path);
 LIBAPI int gfx_save_image(gfx_t *gfx, const char *path);
@@ -256,6 +257,7 @@ LIBAPI int gfx_write(gfx_t *gfx, const gfx_font_t *font, const char *text, uint3
 LIBAPI gfx_font_t *gfx_font(const char *family, float size, int style);
 LIBAPI void gfx_clear_font(gfx_font_t *font);
 LIBAPI int gfx_measure_text(const gfx_font_t *font, const char *text, gfx_text_metrics_t *metrics);
+#define gfx_mesure_text gfx_measure_text // Previous name, still used by some programs
 
 
 /* Helpers

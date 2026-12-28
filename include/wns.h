@@ -25,7 +25,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <errno.h>
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 #include <netinet/in.h>
 #endif
 

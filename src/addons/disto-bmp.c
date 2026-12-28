@@ -23,7 +23,6 @@
 #include <string.h>
 #include <errno.h>
 #include <stdio.h>
-#include <threads.h>
 #include <gfx.h>
 #include "../mcrs.h"
 #include "../disto.h"
@@ -45,7 +44,7 @@ int gfx_clipboard_paste(char *buf, int len)
 
 /* -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-= */
 
-uint8_t rev[] = {
+static const uint8_t rev[] = {
     0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0,
     0x1c, 0, 0, 0, 0, 0, 0, 0,
@@ -65,28 +64,18 @@ uint8_t rev[] = {
 
 };
 
-gfx_msg_t mq_events[8];
-int mq_pointer = 0;
-int mq_reader = 0;
-
+/* Without display there is a single window, which gets all the events */
+static gfx_t *bmp_window = NULL;
 
 static void gfx_post(int message, int param1, int param2)
 {
-    gfx_msg_t *msg = &mq_events[mq_pointer++];
-    msg->message = message;
-    msg->window = 0;
-    msg->param1 = param1;
-    msg->param2 = param2;
+    gfx_push(bmp_window, message, param1, param2);
 }
 
-static void gfx_read(gfx_msg_t *msg)
+/* KEY a, KEY C+a, KEY S+a or KEY e! for the return key */
+static void gfx_parse_key(const char *buf)
 {
-    memcpy(msg, &mq_events[mq_reader++], sizeof(gfx_msg_t));
-}
-
-static void gfx_parse_key(char *buf)
-{
-    int lm = buf[1];
+    int lm = buf[0] ? buf[1] : 0;
     int md = buf[0];
     int ch = buf[0];
 
@@ -103,7 +92,7 @@ static void gfx_parse_key(char *buf)
             ch = 0;
     }
 
-    int key = rev[ch];
+    int key = ch >= 0 && ch < 0x80 ? rev[ch] : 0;
     if (key != 0) {
         gfx_post(GFX_EV_KEYDOWN, key, 0);
         gfx_post(GFX_EV_KEYUP, key, 0);
@@ -120,16 +109,29 @@ static void gfx_parse_key(char *buf)
 static void gfx_parse_event(FILE *fp)
 {
     char buf[32];
-    int cn = fgets(buf, 32, fp);
+    int a, b;
+    if (fgets(buf, 32, fp) == NULL) {
+        gfx_post(GFX_EV_QUIT, 0, 0);
+        return;
+    }
+    buf[strcspn(buf, "\r\n")] = '\0';
 
     if (strncmp(buf, "KEY ", 4) == 0)
-        gfx_parse_key(buf);
+        gfx_parse_key(&buf[4]);
     else if (strncmp(buf, "QUIT", 4) == 0 || strcmp(buf, "q") == 0)
         gfx_post(GFX_EV_QUIT, 0, 0);
     else if (strncmp(buf, "TIMER", 5) == 0 || strcmp(buf, "t") == 0)
         gfx_post(GFX_EV_TIMER, 0, 0);
     else if (strncmp(buf, "DELAY", 5) == 0)
         gfx_post(GFX_EV_DELAY, 500000, 0);
+    else if (sscanf(buf, "MOUSE %d %d", &a, &b) == 2)
+        gfx_post(GFX_EV_MOUSEMOVE, GFX_POINT(a, b), 0);
+    else if (sscanf(buf, "BTNDOWN %d", &a) == 1)
+        gfx_post(GFX_EV_BTNDOWN, a, 0);
+    else if (sscanf(buf, "BTNUP %d", &a) == 1)
+        gfx_post(GFX_EV_BTNUP, a, 0);
+    else if (sscanf(buf, "RESIZE %d %d", &a, &b) == 2)
+        gfx_post(GFX_EV_RESIZE, GFX_POINT(a, b), 0);
 }
 
 
@@ -137,8 +139,8 @@ static void gfx_parse_event(FILE *fp)
 
 int gfx_close_bmp(gfx_t *gfx)
 {
-    gfx_unmap(gfx);
-    close(gfx->fd);
+    if (bmp_window == gfx)
+        bmp_window = NULL;
     return 0;
 }
 
@@ -156,7 +158,7 @@ int gfx_unmap_bmp(gfx_t *gfx)
     return 0;
 }
 
-int gfx_flip_bmp(gfx_t *gfx)
+int gfx_flip_bmp(gfx_t *gfx, gfx_clip_t *clip)
 {
     if (gfx->pixels == NULL)
         return -1;
@@ -166,7 +168,7 @@ int gfx_flip_bmp(gfx_t *gfx)
 
 int gfx_open_bmp(gfx_t *gfx)
 {
-    gfx->fd = 1;
+    bmp_window = gfx;
     gfx->map = gfx_map_bmp;
     gfx->unmap = gfx_unmap_bmp;
     gfx->flip = gfx_flip_bmp;
@@ -181,19 +183,19 @@ int gfx_open_device(gfx_t *gfx, const char *path)
     return -1;
 }
 
+LIBAPI int gfx_open_input(const char *path, int uid)
+{
+    return -1;
+}
+
 /* -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-= */
 
 int gfx_poll_bmp(gfx_msg_t *msg)
 {
-    if (mq_reader >= mq_pointer && mq_reader != 0) {
-        mq_pointer = 0;
-        mq_reader = 0;
-    }
-    if (mq_pointer == 0)
-        gfx_parse_event(stdin);
-
-    gfx_read(msg);
-    return 0;
+    // Events are pushed on the queue, gfx_poll() reads it next
+    ((void)msg);
+    gfx_parse_event(stdin);
+    return -1;
 }
 
 int gfx_timer_bmp(int delay, int interval)

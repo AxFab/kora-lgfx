@@ -5,7 +5,17 @@
  to access graphics on multiple platform.
 
  The library can be build for several distributions. As it serves as the
- primary access method for Kora OS, it also work on Win32 and X11 API.
+ primary access method for Kora OS, it also work on Win32, and with SDL2 on
+ macOS and Linux.
+
+```bash
+make                # Default back-end: SDL2 on macOS, Kora elsewhere
+make disto=sdl      # Select it: kora, sdl, bmp (without display), mcvs, x11
+make check          # Run the tests
+```
+
+ The back-end `x11` isn't finished yet, use `sdl` on Linux. All the details are
+ on [CLAUDE.md](CLAUDE.md).
 
  The library runs fine by itself but can really benefits from a couple of
  optional third-parties:
@@ -25,7 +35,7 @@ void app_paint(gfx_t *win)
 {
     gfx_map(win);
     // ...
-    gfx_flip(win);
+    gfx_flip(win, NULL);
 }
 
 void app_keypress(unsigned key, int mode, int *ptr_redraw)
@@ -35,7 +45,7 @@ void app_keypress(unsigned key, int mode, int *ptr_redraw)
 
 int main(int argc, char **argv)
 {
-    int need_redraw = 0;
+    int need_redraw = 1;
     gfx_t* win = gfx_create_window(_16x10(480), 480);
     gfx_msg_t msg;
     gfx_timer(0, 20);
@@ -45,7 +55,7 @@ int main(int argc, char **argv)
         case GFX_EV_TIMER: // Do painting
             if (need_redraw != 0) {
                 app_paint(win);
-                need_redraw = 1;
+                need_redraw = 0;
             }
             break;
         case GFX_EV_KEYPRESS: // Handle keyboard events
@@ -98,7 +108,7 @@ int main(int argc, char **argv)
 
  - `gfx_font`
  - `gfx_clear_font`
- - `gfx_mesure_text`
+ - `gfx_measure_text`
  - `gfx_write`
 
 

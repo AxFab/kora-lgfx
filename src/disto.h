@@ -21,11 +21,18 @@
 #define _GFX_DISTO_H 1
 
 #include "gfx.h"
+#include <string.h>
+
+#if defined(__linux__) || defined(__APPLE__)
+#  include <strings.h>
+#  define stricmp strcasecmp
+#endif
 
 extern gfx_ctx_t gfx_ctx_bmp;
 extern gfx_ctx_t gfx_ctx_win32;
 extern gfx_ctx_t gfx_ctx_x11;
 extern gfx_ctx_t gfx_ctx_kora;
+extern gfx_ctx_t gfx_ctx_sdl;
 extern gfx_ctx_t gfx_ctx_wns;
 
 struct gfx_ctx {
@@ -33,6 +40,8 @@ struct gfx_ctx {
     int (*poll)(gfx_msg_t *);
     int (*timer)(int delay, int interval);
 };
+
+int gfx_open_device(gfx_t *gfx, const char *path);
 
 
 #endif  /* _GFX_DISTO_H */

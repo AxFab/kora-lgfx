@@ -23,7 +23,9 @@
 #include <ft2build.h>
 #include <freetype/freetype.h>
 #include <freetype/ftsnames.h>
+#include <stdio.h>
 #include "../mcrs.h"
+#include "../disto.h"
 
 #ifndef __USE_FREETYPE
 # error Compiling freetype addon, but forgot to define __USE_FREETYPE
@@ -33,51 +35,63 @@
 FT_Library library;
 bool __freetype_initialized = false;
 
-#ifndef __RESX_PROJ_DIR
-#ifdef _WIN32
-static const char* system_dir = "C:/Windows/Fonts";
+/* Directories of fonts, including their sub-directories.
+ * The variable LGFX_FONTS gives another one, used first. */
+static const char *fonts_dirs[] = {
+#if defined __RESX_PROJ_DIR
+    "../../src/desktop/resx/fonts",
+#elif defined _WIN32
+    "C:/Windows/Fonts",
+#elif defined __APPLE__
+    "/System/Library/Fonts",
+    "/Library/Fonts",
 #else
-static const char* system_dir = "/usr/share/fonts";
+    "/usr/share/fonts",
 #endif
-#else
-static const char* system_dir = "../../src/desktop/resx/fonts";
-#endif
+    NULL,
+};
 
 void gfx_write_prepare_freetype(const gfx_font_t *font)
 {
-    int dpi = 96;
-    float sizeInPx = (font->size * dpi) / 96;
-    FT_Error fterror = FT_Set_Char_Size((FT_Face)font->face, 0, sizeInPx * 64.0f/* 1/64th pts*/, dpi, dpi);
+    FT_Set_Char_Size((FT_Face)font->face, 0, font->size * 64.0f /* 1/64th pts */, 96, 96);
 }
 
 int gfx_glyph_freetype(gfx_t *gfx, const FT_Face face, uint32_t unicode, uint32_t fg, uint32_t bg, int x, int y, const gfx_clip_t *clip)
 {
     FT_GlyphSlot slot = face->glyph;
     FT_UInt glyph_index = FT_Get_Char_Index(face, unicode);
-    FT_Error fterror = FT_Load_Glyph(face, glyph_index, FT_LOAD_DEFAULT);
-    fterror = FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL);
+    if (FT_Load_Glyph(face, glyph_index, FT_LOAD_DEFAULT) != 0)
+        return 0;
+    if (FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL) != 0)
+        return slot->advance.x >> 6;
+
+    int minx = clip == NULL ? 0 : MAX(0, clip->left);
+    int maxx = clip == NULL ? gfx->width : MIN(gfx->width, clip->right);
+    int miny = clip == NULL ? 0 : MAX(0, clip->top);
+    int maxy = clip == NULL ? gfx->height : MIN(gfx->height, clip->bottom);
 
     // Draw
     fg = fg & 0xffffff;
     for (unsigned i = 0; i < slot->bitmap.rows; ++i) {
-        int py = y - slot->bitmap_top + i;
+        int py = y - slot->bitmap_top + (int)i;
+        if (py < miny || py >= maxy)
+            continue;
+        uint32_t *row = (uint32_t *)&gfx->pixels[py * gfx->pitch];
         for (unsigned j = 0; j < slot->bitmap.width; ++j) {
-            if (py < 0 || py >= gfx->height)
-                continue;
-            int px = x + slot->bitmap_left + j;
-            if (px < 0 || px > gfx->width)
+            int px = x + slot->bitmap_left + (int)j;
+            if (px < minx || px >= maxx)
                 continue;
             int a = slot->bitmap.buffer[i * slot->bitmap.pitch + j];
             // a = MIN(a * 2, 0xff);
             if (a > 0)
-                gfx->pixels4[py * gfx->width + px] = gfx_upper_alpha_blend(gfx->pixels4[py * gfx->width + px], fg | (a << 24));
+                row[px] = gfx_upper_alpha_blend(row[px], fg | ((uint32_t)a << 24));
         }
     }
 
     return slot->advance.x >> 6;
 }
 
-int unichar(char **);
+int unichar(const char **txt);
 
 int gfx_mesure_freetype(FT_Face face, const char *text, gfx_text_metrics_t *metrics)
 {
@@ -89,7 +103,8 @@ int gfx_mesure_freetype(FT_Face face, const char *text, gfx_text_metrics_t *metr
         if (unicode < 0)
             return -1;
         FT_UInt glyph_index = FT_Get_Char_Index(face, unicode);
-        FT_Error fterror = FT_Load_Glyph(face, glyph_index, FT_LOAD_DEFAULT);
+        if (FT_Load_Glyph(face, glyph_index, FT_LOAD_DEFAULT) != 0)
+            continue;
 
         yBearing = MAX(yBearing, slot->metrics.horiBearingY);
         width += slot->advance.x;
@@ -102,43 +117,7 @@ int gfx_mesure_freetype(FT_Face face, const char *text, gfx_text_metrics_t *metr
     return 0;
 }
 
-LIBAPI void _gfx_list_fonts_win32()
-{
-    FT_Error fterror;
-    if (!__freetype_initialized) {
-        fterror = FT_Init_FreeType(&library);
-        __freetype_initialized = true;
-    }
-
-    char buf[BUFSIZ];
-    struct dirent de;
-    void *p;
-    DIR *dir = opendir(system_dir);
-    for (;;) {
-        readdir_r(dir, &de, &p);
-        if (p == NULL)
-            break;
-
-        FT_Face face;
-        snprintf(buf, BUFSIZ, "%s/%s", system_dir, de.d_name);
-        fterror = FT_New_Face(library, buf, 0, &face);
-        if (fterror != 0)
-            continue;
-        printf("- %s : %s (%s)\n", de.d_name, face->family_name, face->style_name);
-        int num = 0; // face->num_faces;
-        FT_Done_Face(face);
-        for (int i = 1; i < num; ++i) {
-            fterror = FT_New_Face(library, buf, i, &face);
-            if (fterror != 0)
-                continue;
-            printf("- %s : %s (%s)\n", de.d_name, face->family_name, face->style_name);
-            FT_Done_Face(face);
-        }
-    }
-    closedir(dir);
-}
-
-const char *style_name[] = {
+static const char *style_name[] = {
     "Regular",
     "Italic",
     "Hairline",
@@ -162,98 +141,147 @@ const char *style_name[] = {
 
 LIBAPI FT_Library gfx_ft_libary()
 {
-    FT_Error fterror;
-    if (!__freetype_initialized) {
-        fterror = FT_Init_FreeType(&library);
-        __freetype_initialized = true;
-    }
+    if (!__freetype_initialized)
+        __freetype_initialized = FT_Init_FreeType(&library) == 0;
     return library;
 }
 
-LIBAPI int gfx_ft_search_font(const char *family, int style, char *buf, size_t len)
+/* -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-= */
+
+/* List of the installed fonts, opening all the files takes time so we do it once */
+struct font_file {
+    char *path;
+    int index;
+    char *family;
+    char *style;
+    struct font_file *next;
+};
+
+static struct font_file *font_files = NULL;
+static struct font_file **font_last = &font_files;
+
+static void gfx_ft_add_file(const char *path)
 {
-    FT_Error fterror;
-    if (!__freetype_initialized) {
-        fterror = FT_Init_FreeType(&library);
-        __freetype_initialized = true;
-    }
-
-    const char *stylename = style_name[style];
-    struct dirent de;
-    struct dirent *p;
-    DIR *dir = opendir(system_dir);
-    for (;;) {
-        readdir_r(dir, &de, &p);
-        if (p == NULL)
-            break;
-
+    int i, count = 1;
+    for (i = 0; i < count; ++i) {
         FT_Face face;
-        if (strcmp(de.d_name, ".") == 0 || strcmp(de.d_name, "..") == 0)
-            continue;
-        snprintf(buf, len, "%s/%s", system_dir, de.d_name);
-        fterror = FT_New_Face(library, buf, 0, &face);
-        if (fterror != 0)
-            continue;
-        // printf("- %s : %s (%s)\n", de.d_name, face->family_name, face->style_name);
-        if (stricmp(face->family_name, family) == 0 && stricmp(face->style_name, stylename) == 0) {
-            FT_Done_Face(face);
-            return 0;
-        }
-        int num = 0; // face->num_faces;
+        if (FT_New_Face(library, path, i, &face) != 0)
+            return;
+        count = face->num_faces;
+        struct font_file *file = calloc(1, sizeof(struct font_file));
+        if (file != NULL && face->family_name != NULL) {
+            file->path = strdup(path);
+            file->index = i;
+            file->family = strdup(face->family_name);
+            file->style = strdup(face->style_name ? face->style_name : "Regular");
+            *font_last = file;
+            font_last = &file->next;
+        } else
+            free(file);
         FT_Done_Face(face);
-        for (int i = 1; i < num; ++i) {
-            fterror = FT_New_Face(library, buf, i, &face);
-            if (fterror != 0)
-                continue;
-            // printf("- %s : %s (%s)\n", de.d_name, face->family_name, face->style_name);
-            if (strcmp(face->family_name, family) == 0 && strcmp(face->style_name, stylename) == 0) {
-                FT_Done_Face(face);
-                return num;
-            }
-            FT_Done_Face(face);
-        }
+    }
+}
+
+static bool gfx_ft_is_font(const char *name)
+{
+    static const char *exts[] = { ".ttf", ".otf", ".ttc", ".otc", ".pfb", NULL };
+    size_t lg = strlen(name);
+    for (int i = 0; exts[i] != NULL; ++i) {
+        if (lg > 4 && stricmp(&name[lg - 4], exts[i]) == 0)
+            return true;
+    }
+    return false;
+}
+
+static void gfx_ft_scan(const char *path, int depth)
+{
+    char buf[BUFSIZ];
+    struct dirent *de;
+    DIR *dir = opendir(path);
+    if (dir == NULL)
+        return;
+    while ((de = readdir(dir)) != NULL) {
+        if (de->d_name[0] == '.')
+            continue;
+        snprintf(buf, BUFSIZ, "%s/%s", path, de->d_name);
+        if (gfx_ft_is_font(de->d_name))
+            gfx_ft_add_file(buf);
+        else if (depth > 0)
+            gfx_ft_scan(buf, depth - 1);
     }
     closedir(dir);
+}
+
+static void gfx_ft_load_list()
+{
+    static bool loaded = false;
+    if (loaded || gfx_ft_libary() == NULL)
+        return;
+    loaded = true;
+    const char *path = getenv("LGFX_FONTS");
+    if (path != NULL)
+        gfx_ft_scan(path, 4);
+    for (int i = 0; fonts_dirs[i] != NULL; ++i)
+        gfx_ft_scan(fonts_dirs[i], 4);
+
+    // Those installed by the user
+#if defined __APPLE__ || defined __linux__
+    char buf[BUFSIZ];
+    const char *home = getenv("HOME");
+    if (home != NULL) {
+#  if defined __APPLE__
+        snprintf(buf, BUFSIZ, "%s/Library/Fonts", home);
+#  else
+        snprintf(buf, BUFSIZ, "%s/.local/share/fonts", home);
+#  endif
+        gfx_ft_scan(buf, 4);
+    }
+#endif
+}
+
+/* Look for a font, returns the index of the face on the file `buf` or -1 */
+LIBAPI int gfx_ft_search_font(const char *family, int style, char *buf, size_t len)
+{
+    if (style < 0 || style >= GFXFT_END)
+        style = GFXFT_REGULAR;
+
+    gfx_ft_load_list();
+    for (struct font_file *file = font_files; file != NULL; file = file->next) {
+        if (stricmp(file->family, family) == 0 && stricmp(file->style, style_name[style]) == 0) {
+            snprintf(buf, len, "%s", file->path);
+            return file->index;
+        }
+    }
     return -1;
 }
 
-
 gfx_font_t *gfx_load_freetype(const char *family, float size, int style)
 {
-
-    FT_Error fterror;
     FT_Face face = NULL;
     char buf[BUFSIZ];
-    if (!__freetype_initialized) {
-        fterror = FT_Init_FreeType(&library);
-        __freetype_initialized = true;
-    }
-    if (style >= GFXFT_END)
-        style = GFXFT_REGULAR;
 
+    // Without this font we look for another style, then for a common font
+    static const char *others[] = { "Consolas", "Liberation Sans", "DejaVu Sans" };
     int num = gfx_ft_search_font(family, style, buf, BUFSIZ);
-    if (num >= 0) {
-        fterror = FT_New_Face(library, buf, num, &face);
-        if (fterror != 0)
-            num = -1;
-    }
-    if (num < 0) {
-        snprintf(buf, BUFSIZ, "%s/%s", system_dir, "consola.ttf");
-        fterror = FT_New_Face(library, buf, 0, &face);
-        if (fterror != 0)
-            return NULL;
-    }
-
-    fterror = FT_Set_Char_Size(face, 0, size * 64, 96, 96);
-    if (fterror != 0)
+    if (num < 0)
+        num = gfx_ft_search_font(family, GFXFT_REGULAR, buf, BUFSIZ);
+    for (size_t i = 0; num < 0 && i < sizeof(others) / sizeof(*others); ++i)
+        num = gfx_ft_search_font(others[i], GFXFT_REGULAR, buf, BUFSIZ);
+    if (num < 0 || FT_New_Face(library, buf, num, &face) != 0)
         return NULL;
 
-    gfx_font_t *font = malloc(sizeof(gfx_font_t));
+    gfx_font_t *font = calloc(1, sizeof(gfx_font_t));
+    if (font == NULL || FT_Set_Char_Size(face, 0, size * 64, 96, 96) != 0) {
+        free(font);
+        FT_Done_Face(face);
+        return NULL;
+    }
+
     font->mode = GFX_FT_FREETYPE;
     font->size = size;
-    font->style = 0;
+    font->style = style;
     font->family = strdup(face->family_name);
-    font->stylename = strdup(face->style_name); // strdup(family);
+    font->stylename = strdup(face->style_name ? face->style_name : "Regular");
     font->face = (void *)face;
     return font;
 }
@@ -261,4 +289,7 @@ gfx_font_t *gfx_load_freetype(const char *family, float size, int style)
 void gfx_clear_freetype(gfx_font_t *font)
 {
     FT_Done_Face((FT_Face)font->face);
+    free(font->family);
+    free(font->stylename);
+    free(font);
 }

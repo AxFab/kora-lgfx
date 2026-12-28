@@ -26,6 +26,8 @@
 
 #if defined _DISTO_bmp
 gfx_ctx_t* __gfx_ctx = &gfx_ctx_bmp;
+#elif defined _DISTO_sdl
+gfx_ctx_t* __gfx_ctx = &gfx_ctx_sdl;
 #elif defined _WIN32
 gfx_ctx_t* __gfx_ctx = &gfx_ctx_win32;
 #elif defined __kora__
@@ -43,6 +45,9 @@ LIBAPI gfx_ctx_t *gfx_context(const char *name)
 #if defined _DISTO_bmp
     if (stricmp(name, "bmp") == 0)
         __gfx_ctx = &gfx_ctx_bmp;
+#elif defined _DISTO_sdl
+    if (stricmp(name, "sdl") == 0)
+        __gfx_ctx = &gfx_ctx_sdl;
 #elif defined _WIN32
     if (stricmp(name, "win32") == 0)
         __gfx_ctx = &gfx_ctx_win32;
@@ -64,11 +69,14 @@ LIBAPI gfx_t *gfx_create_window(int width, int height)
     height = MAX(1, MIN(16383, height));
 
     gfx_t *gfx = gfx_create_surface(width, height);
+    if (gfx == NULL)
+        return NULL;
     gfx->seat = calloc(sizeof(gfx_seat_t), 1);
     gfx_ctx_t *ctx = gfx_context(NULL);
     if (ctx->open(gfx) == 0)
         return gfx;
 
+    free(gfx->seat);
     free(gfx);
     return NULL;
 }
@@ -134,28 +142,38 @@ int gfx_save_image_png(gfx_t *gfx, int fd);
 #  define O_BINARY  0
 #endif
 
+static bool gfx_has_ext(const char *name, const char *ext)
+{
+    size_t lg = strlen(name);
+    size_t le = strlen(ext);
+    return lg >= le && stricmp(&name[lg - le], ext) == 0;
+}
+
 LIBAPI gfx_t *gfx_load_image(const char *name)
 {
     int res = -1;
-    gfx_t *gfx = calloc(1, sizeof(gfx_t));
-    if (gfx == NULL)
-        return NULL;
-    gfx->fd = -1;
     int fd = open(name, O_RDONLY | O_BINARY);
     if (fd == -1)
         return NULL;
+    gfx_t *gfx = calloc(1, sizeof(gfx_t));
+    if (gfx == NULL) {
+        close(fd);
+        return NULL;
+    }
+    gfx->fd = -1;
 
-    if (strcmp(&name[strlen(name) - strlen(".bmp")], ".bmp") == 0)
+    if (gfx_has_ext(name, ".bmp"))
         res = gfx_load_image_bmp(gfx, fd);
-    else if (strcmp(&name[strlen(name) - strlen(".tga")], ".tga") == 0)
+    else if (gfx_has_ext(name, ".tga"))
         res = gfx_load_image_tga(gfx, fd);
 #if defined __USE_PNG
-    else if (strcmp(&name[strlen(name) - strlen(".png")], ".png") == 0)
+    else if (gfx_has_ext(name, ".png"))
         res = gfx_load_image_png(gfx, fd);
 #endif
 
     close(fd);
     if (res < 0) {
+        gfx_unmap(gfx);
         free(gfx);
         gfx = NULL;
     }
@@ -165,15 +183,15 @@ LIBAPI gfx_t *gfx_load_image(const char *name)
 LIBAPI int gfx_save_image(gfx_t *gfx, const char *name)
 {
     int res = -1;
-    int fd = open(name, O_WRONLY | O_CREAT | O_BINARY);
+    int fd = open(name, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
     if (fd == -1)
         return -1;
-    if (strcmp(&name[strlen(name) - strlen(".bmp")], ".bmp") == 0)
+    if (gfx_has_ext(name, ".bmp"))
         res = gfx_save_image_bmp(gfx, fd, GFX_FRMT_BMP24);
-    else if (strcmp(&name[strlen(name) - strlen(".tga")], ".tga") == 0)
+    else if (gfx_has_ext(name, ".tga"))
         res = gfx_save_image_tga(gfx, fd);
 #if defined __USE_PNG
-    else if (strcmp(&name[strlen(name) - strlen(".png")], ".png") == 0)
+    else if (gfx_has_ext(name, ".png"))
         res = gfx_save_image_png(gfx, fd);
 #endif
 

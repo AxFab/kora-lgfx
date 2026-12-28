@@ -455,60 +455,45 @@ const font_bmp_t *fonts[] = {
 };
 
 
-int gfx_glyph_bitfont(gfx_t* gfx, const font_bmp_t* face, uint32_t unicode, uint32_t fg, uint32_t bg, int x, int y, const gfx_clip_t* clip)
+/* Without `bg`, the background isn't changed */
+int gfx_glyph_bitfont(gfx_t *gfx, const font_bmp_t *face, uint32_t unicode, uint32_t fg, const uint32_t *bg, int x, int y, const gfx_clip_t *clip)
 {
-    int l, px, ph;
-    int py = y - face->height;
-    int gx = MIN(gfx->width, x + face->width);
-    int sx = MIN(gfx->width, x + face->dispx);
-    int gy = MIN(gfx->height, py + face->height);
-    int sy = MIN(gfx->height, py + face->dispy);
-    const uint8_t* glyph = &face->glyphs[(unicode - 0x20) * face->glyph_size];
+    int minx = clip == NULL ? 0 : MAX(0, clip->left);
+    int maxx = clip == NULL ? gfx->width : MIN(gfx->width, clip->right);
+    int miny = clip == NULL ? 0 : MAX(0, clip->top);
+    int maxy = clip == NULL ? gfx->height : MIN(gfx->height, clip->bottom);
 
-    l = 0;
-    if (py < 0)
-        l = face->width * -py, py = 0;
+    // Those fonts are limited to ASCII, the last glyph replaces the others
+    if (unicode < 0x20 || unicode > 0x7F)
+        unicode = 0x7F;
+    const uint8_t *glyph = &face->glyphs[(unicode - 0x20) * face->glyph_size];
 
-    for (; py < gy; ++py) {
-        ph = py * gfx->width;
-        for (px = x; px < gx; ++px, ++l) 
-            if (glyph[l / 8] & (1 << l % 8))
-                gfx->pixels4[ph + px] = fg;
-        // TODO -- l is late if gx < x + face->width
+    int i, j;
+    int top = y - face->height;
+    for (i = MAX(0, miny - top); i < face->dispy && top + i < maxy; ++i) {
+        uint32_t *row = (uint32_t *)&gfx->pixels[(top + i) * gfx->pitch];
+        for (j = MAX(0, minx - x); j < face->dispx && x + j < maxx; ++j) {
+            int l = i * face->width + j;
+            bool set = i < face->height && j < face->width && (glyph[l / 8] & (1 << l % 8));
+            if (set)
+                row[x + j] = fg;
+            else if (bg != NULL)
+                row[x + j] = *bg;
+        }
     }
-
     return face->dispx;
 }
 
-int gfx_glyph_bitfont2(gfx_t* gfx, const font_bmp_t* face, uint32_t unicode, uint32_t fg, uint32_t bg, int x, int y, const gfx_clip_t* clip)
-{
-    int l, px, ph;
-    int py = y - face->height;
-    int gx = MIN(gfx->width, x + face->width);
-    int sx = MIN(gfx->width, x + face->dispx);
-    int gy = MIN(gfx->height, py + face->height);
-    int sy = MIN(gfx->height, py + face->dispy);
-    const uint8_t* glyph = &face->glyphs[(unicode - 0x20) * face->glyph_size];
-    for (l = 0; py < gy; ++py) {
-        ph = py * gfx->width;
-        for (px = x; px < gx; ++px, ++l)
-            gfx->pixels4[ph + px] = (glyph[l / 8] & (1 << l % 8)) ? fg : bg;
-        for (; px < sx; ++px)
-            gfx->pixels4[ph + px] = bg;
-        // TODO -- l is late if gx < x + face->width
-    }
-
-    for (; py < sy; ++py) {
-        ph = py * gfx->width;
-        for (px = x; px < sx; ++px)
-            gfx->pixels4[ph + px] = bg;
-    }
-    return face->dispx;
-}
+int unichar(const char **txt);
 
 int gfx_mesure_bitfont(const font_bmp_t *face, const char *text, gfx_text_metrics_t *metrics)
 {
-    metrics->width = face->dispx;
+    int count = 0;
+    while (*text) {
+        unichar(&text);
+        ++count;
+    }
+    metrics->width = count * face->dispx;
     metrics->height = face->dispy;
     metrics->baseline = face->height;
     return 0;
@@ -525,12 +510,12 @@ gfx_font_t *gfx_load_bitfont(float size, int style)
         face = &font_6x10;
     else if (size <= 13)
         face = &font_7x13;
-    else if (size <= 15)
+    else // This is the largest one
         face = &font_8x15;
-    if (face == NULL)
-        return NULL;
 
-    gfx_font_t *font = malloc(sizeof(gfx_font_t));
+    gfx_font_t *font = calloc(1, sizeof(gfx_font_t));
+    if (font == NULL)
+        return NULL;
     font->mode = GFX_FT_BITFONT;
     font->size = size;
     font->style = 0;

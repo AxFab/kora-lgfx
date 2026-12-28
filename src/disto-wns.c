@@ -41,7 +41,7 @@ gfx_t *__find_win(int uid)
 {
     struct lnwin *lnw;
     for ll_each(&__wnsgfx, lnw, struct lnwin, node) {
-        if (lnw->gfx->uid == uid)
+        if (lnw->gfx->uid == (uint32_t)uid)
             return lnw->gfx;
     }
     return NULL;
