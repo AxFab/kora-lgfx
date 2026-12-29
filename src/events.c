@@ -70,6 +70,12 @@ LIBAPI void gfx_handle(gfx_msg_t *msg)
     case GFX_EV_KEYUP:
         key = gfx_keyboard_up(msg->param1, seat);
         break;
+    case GFX_EV_SEAT:
+        // Keys and buttons have changed without us
+        seat->btn_status = 0;
+        seat->kdb_status = msg->param1 ? msg->param2 : 0;
+        seat->kdb_altkey = 0;
+        break;
     case GFX_EV_RESIZE:
         if (gfx == NULL)
             break;
@@ -88,6 +94,7 @@ gfx_msg_t msg_pool[MSG_POOL_SIZE];
 int msg_ptr = 0; // Oldest message
 int msg_cnt = 0; // Number of messages
 
+/* Returns zero with a message, or -1 when the back-end can't give any other */
 int gfx_poll(gfx_msg_t *msg)
 {
     for (;;) {
@@ -100,7 +107,7 @@ int gfx_poll(gfx_msg_t *msg)
 
         gfx_ctx_t *ctx = gfx_context(NULL);
         int ret = ctx->poll(msg);
-        if (ret == 0)
+        if (ret <= 0)
             return ret;
     }
 }
@@ -128,4 +135,26 @@ int gfx_timer(int delay, int interval)
     if (ctx->timer != NULL)
         return ctx->timer(delay, interval);
     return -1;
+}
+
+/* The process gets the screen and the inputs, now or when it opens its window.
+ * They come back when it closes the window or calls gfx_leave_seat(). */
+int gfx_give_seat(int pid)
+{
+    gfx_ctx_t *ctx = gfx_context(NULL);
+    return ctx->seat != NULL && pid > 0 ? ctx->seat(pid) : -1;
+}
+
+/* Give the seat back to the previous owner, without closing the window */
+int gfx_leave_seat(void)
+{
+    gfx_ctx_t *ctx = gfx_context(NULL);
+    return ctx->seat != NULL ? ctx->seat(0) : -1;
+}
+
+/* Show or hide the pointer of the system, for a program which draws its own */
+int gfx_show_cursor(bool show)
+{
+    gfx_ctx_t *ctx = gfx_context(NULL);
+    return ctx->cursor != NULL ? ctx->cursor(show) : -1;
 }

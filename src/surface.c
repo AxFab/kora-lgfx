@@ -40,8 +40,16 @@ gfx_ctx_t* __gfx_ctx = &gfx_ctx_wns;
 
 LIBAPI gfx_ctx_t *gfx_context(const char *name)
 {
-    if (name == NULL)
-        return __gfx_ctx;
+    if (name == NULL) {
+        // The user can choose, for example LGFX_CONTEXT=wns to use a window manager
+        static bool loaded = false;
+        if (loaded)
+            return __gfx_ctx;
+        loaded = true;
+        name = getenv("LGFX_CONTEXT");
+        if (name == NULL)
+            return __gfx_ctx;
+    }
 #if defined _DISTO_bmp
     if (stricmp(name, "bmp") == 0)
         __gfx_ctx = &gfx_ctx_bmp;

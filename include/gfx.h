@@ -79,6 +79,7 @@ enum gfx_event {
     GFX_EV_TIMER,
     GFX_EV_RESIZE,
     GFX_EV_PAINT,
+    GFX_EV_SEAT, // The program gets the screen and the inputs (param1 = 1), or loses them (0)
     GFX_EV_DELAY = 127,
 };
 
@@ -185,8 +186,7 @@ struct gfx_text_metrics {
 Gfx create a pointer to a surface.
 This surface can be a fix image, or a video stream (in/out) or a window (event), or even a frame buffer (like window)
 
-        /dev/fb0  is a framebuffer
-        /dev/seat0  is a window or desktop !
+        /dev/seat0  is a screen with its keyboard and its mouse
 */
 typedef struct gfx_placement gfx_placement_t;
 struct gfx_placement {
@@ -209,6 +209,8 @@ LIBAPI gfx_t *gfx_create_window(int width, int height);
 LIBAPI gfx_t *gfx_create_surface(int width, int height);
 LIBAPI gfx_t *gfx_open_surface(const char *path); // Only on Kora
 LIBAPI int gfx_open_input(const char *path, int uid); // Only on Kora
+LIBAPI int gfx_give_seat(int pid); // Only on Kora, for the owner of the seat
+LIBAPI int gfx_leave_seat(void); // Only on Kora, give it back to the previous owner
 LIBAPI void gfx_destroy(gfx_t *gfx);
 LIBAPI gfx_t *gfx_load_image(const char *path);
 LIBAPI int gfx_save_image(gfx_t *gfx, const char *path);
@@ -236,6 +238,7 @@ LIBAPI int gfx_poll(gfx_msg_t *msg);
 LIBAPI int gfx_push(gfx_t *gfx, int type, int param, int param2);
 LIBAPI void gfx_handle(gfx_msg_t *msg);
 LIBAPI int gfx_timer(int delay, int interval);
+LIBAPI int gfx_show_cursor(bool show); // For a program which draws its own pointer
 
 
 /* Drawing operations

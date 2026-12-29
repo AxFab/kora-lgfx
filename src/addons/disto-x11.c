@@ -186,7 +186,7 @@ int gfx_poll_x11(gfx_msg_t *msg)
     case LeaveNotify:
         break;
     }
-    return -1;
+    return 1;
 }
 
 

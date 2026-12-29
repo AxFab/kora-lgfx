@@ -85,7 +85,7 @@ must also give `gfx_open_device`, `gfx_open_input` and the clipboard functions.
 |---|---|---|
 | `sdl` | macOS (default), Linux | Works: window, keyboard of the user, mouse, wheel, resize, timer, clipboard |
 | `bmp` | anywhere, no display | Works, for the tests: events on stdin, picture in `win.bmp` |
-| `kora` | Kora (default elsewhere) | Compiles, never run recently, see *Known problems* |
+| `kora` | Kora (default elsewhere) | Works on the whole screen: keyboard, mouse, pointer, timer. No window without compositor yet |
 | `mcvs` | Windows | Not tested recently |
 | `x11` | Linux | Broken: the window stays empty and the events are ignored. Use `sdl` |
 
@@ -96,6 +96,24 @@ shift, `C+x` ctrl, `e!` return), `MOUSE x y`, `BTNDOWN n`, `BTNUP n`, `RESIZE w 
 With SDL, windows must be used from the main thread (mandatory on macOS). The
 characters come from the system, so the keyboard layout of the user is
 respected; on the other back-ends the only layout is US international.
+
+On Kora, `gfx_create_window()` opens `/dev/seat0`: the screen, the keyboard and
+the mouse. `gfx_flip()` copies the area of the clip on the screen, the back-end
+adds the pointer of the mouse. `gfx_give_seat(pid)` gives the seat to another
+program, `gfx_leave_seat()` gives it back to the previous one without closing the
+window. The program receives `GFX_EV_SEAT` when it gets the seat (1) or loses it
+(0), its picture is kept meanwhile. The timer is only a limit on the time spent
+to wait for the inputs. Alt+F4 sends `GFX_EV_QUIT`. To try a program under QEMU, use
+`scripts/run-app.sh calc` of `kora-kernel`.
+
+`LGFX_CONTEXT=wns` displays any program in a window of `kora-desktop/winmgr`
+instead of the back-end built in the library (macOS and Linux). The pictures are
+in a shared memory whose size is fixed at creation, as macOS can't resize it.
+`gfx_show_cursor(false)` hides the pointer of the back-end, for a program which
+draws its own, such as `winmgr`.
+
+`poll` returns 0 with a message, 1 to read the queue or to try again, and -1 on
+an error: `gfx_poll()` gives it to the program, which must stop.
 
 ## Build
 
@@ -151,10 +169,8 @@ Not covered: the back-ends `kora`, `x11` and `mcvs`, the window server.
 
 ## Known problems
 
-- `disto-kora.c`: the screen is mapped `MAP_PRIVATE` (must be `MAP_SHARED`), a
-  failed `read()` is taken as an event, `gfx_timer()` does nothing, `gfx_flip()`
-  ignores the clip, a closed window stays in the list of handles.
-- `gfx_poll()` loops forever when the back-end keeps returning an error.
+- `disto-kora.c`: without compositor a window takes the whole screen, whatever
+  the size requested, and only one can be opened.
 - `gfx_set_caption`, `gfx_title`, `gfx_icon`, `gfx_set_position` and
   `gfx_position` are declared but don't exist.
 - `gfx_t.fd` is a `long` which holds pointers: wrong on 64 bits Windows.

@@ -446,14 +446,34 @@ const font_bmp_t font_8x8 = {
 
 /* -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-= */
 
-const font_bmp_t *fonts[] = {
-    &font_6x10,
-    &font_8x15,
-    &font_7x13,
-    &font_6x9,
-    &font_8x8,
-};
-
+/* Those fonts are limited to ASCII, show something close for the usual symbols.
+ * The last glyph replaces the others. */
+static uint32_t bitfont_replace(uint32_t unicode)
+{
+    static const struct {
+        uint16_t unicode;
+        char ascii;
+    } symbols[] = {
+        { 0x00A0, ' ' }, // No-break space
+        { 0x00B2, '2' }, // Square
+        { 0x00D7, 'x' }, // Multiply
+        { 0x00F7, '/' }, // Divide
+        { 0x2190, '<' }, // Arrows
+        { 0x2192, '>' },
+        { 0x2212, '-' }, // Minus
+        { 0x221A, 'V' }, // Square root
+        { 0x232B, '<' }, // Erase to the left
+        { 0xF024, 'P' }, // Font Awesome: flag
+        { 0xF1E2, '*' }, // Font Awesome: bomb
+    };
+    if (unicode >= 0x20 && unicode < 0x7F)
+        return unicode;
+    for (size_t i = 0; i < sizeof(symbols) / sizeof(symbols[0]); ++i) {
+        if (symbols[i].unicode == unicode)
+            return symbols[i].ascii;
+    }
+    return 0x7F;
+}
 
 /* Without `bg`, the background isn't changed */
 int gfx_glyph_bitfont(gfx_t *gfx, const font_bmp_t *face, uint32_t unicode, uint32_t fg, const uint32_t *bg, int x, int y, const gfx_clip_t *clip)
@@ -463,10 +483,7 @@ int gfx_glyph_bitfont(gfx_t *gfx, const font_bmp_t *face, uint32_t unicode, uint
     int miny = clip == NULL ? 0 : MAX(0, clip->top);
     int maxy = clip == NULL ? gfx->height : MIN(gfx->height, clip->bottom);
 
-    // Those fonts are limited to ASCII, the last glyph replaces the others
-    if (unicode < 0x20 || unicode > 0x7F)
-        unicode = 0x7F;
-    const uint8_t *glyph = &face->glyphs[(unicode - 0x20) * face->glyph_size];
+    const uint8_t *glyph = &face->glyphs[(bitfont_replace(unicode) - 0x20) * face->glyph_size];
 
     int i, j;
     int top = y - face->height;

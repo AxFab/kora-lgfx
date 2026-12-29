@@ -488,7 +488,7 @@ static int gfx_poll_sdl(gfx_msg_t *msg)
             const char *text = ev.text.text;
             while (*text)
                 gfx_push(win->gfx, GFX_EV_KEYPRESS, unichar(&text), 0);
-            return -1; // Read the queue
+            return 1; // Read the queue
         }
     }
     return -1;
@@ -524,8 +524,14 @@ static int gfx_timer_sdl(int delay, int interval)
     return sdl_timer == 0 ? -1 : 1;
 }
 
+static int gfx_cursor_sdl(bool show)
+{
+    return SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE) < 0 ? -1 : 0;
+}
+
 gfx_ctx_t gfx_ctx_sdl = {
     .open = gfx_open_sdl,
     .poll = gfx_poll_sdl,
     .timer = gfx_timer_sdl,
+    .cursor = gfx_cursor_sdl,
 };

@@ -37,8 +37,10 @@ extern gfx_ctx_t gfx_ctx_wns;
 
 struct gfx_ctx {
     int (*open)(gfx_t *);
-    int (*poll)(gfx_msg_t *);
+    int (*poll)(gfx_msg_t *); // 0: a message, 1: read the queue or try again, -1: error
     int (*timer)(int delay, int interval);
+    int (*seat)(int pid); // Optional, give the seat to a process or leave it (0)
+    int (*cursor)(bool show); // Optional, show or hide the pointer of the mouse
 };
 
 int gfx_open_device(gfx_t *gfx, const char *path);

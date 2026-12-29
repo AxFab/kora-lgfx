@@ -510,7 +510,8 @@ static void test_keyboard()
 #define TYPE(...)  type(win, (int[]) { __VA_ARGS__, 0 })
     ck_ok(strcmp(TYPE(A, -A, E, -E, ONE, -ONE), "ae1") == 0);
     ck_ok(strcmp(TYPE(SHIFT, A, -A, ONE, -ONE, -SHIFT, A, -A), "A!a") == 0);
-    ck_ok(strcmp(TYPE(CAPS, -CAPS), "") == 0);
+    ck_ok(strcmp(TYPE(CAPS, -CAPS, A, -A, SHIFT, A, -A, -SHIFT), "Aa") == 0);
+    ck_ok(strcmp(TYPE(CAPS, -CAPS, A, -A), "a") == 0);
     // Alternative keys
     win->seat->kdb_status = 0;
     ck_ok(strcmp(TYPE(QUOTE, -QUOTE, E, -E), "\xc3\xa9") == 0);

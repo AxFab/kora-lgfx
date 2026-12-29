@@ -195,7 +195,7 @@ int gfx_poll_bmp(gfx_msg_t *msg)
     // Events are pushed on the queue, gfx_poll() reads it next
     ((void)msg);
     gfx_parse_event(stdin);
-    return -1;
+    return 1;
 }
 
 int gfx_timer_bmp(int delay, int interval)

@@ -317,7 +317,5 @@ int gfx_keyboard_up(int key, gfx_seat_t *seat)
         seat->kdb_status &= ~KMOD_LGUI;
     else if (key == KEY_RGUI)
         seat->kdb_status &= ~KMOD_RGUI;
-    else if (key == KEY_CAPS)
-        seat->kdb_status ^= KMOD_CAPS;
     return key;
 }
