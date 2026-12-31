@@ -1,6 +1,6 @@
 /*
  *      This file is part of the KoraOS project.
- *  Copyright (C) 2015-2021  <Fabien Bavent>
+ *  Copyright (C) 2015  <Fabien Bavent>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -122,7 +122,7 @@ int kdb_layout_US_international[128][4] = {
     { _K4(KEY_F12) }, // 58
     K4(0), // 59
     K4(0), // 5A
-    K4(0), // 5B
+    { _K4(KEY_LGUI) }, // 5B -- Sent by the kernel of Kora
     K4(0), // 5C
     K4(0), // 5D
     K4(0), // 5E
@@ -156,8 +156,8 @@ int kdb_layout_US_international[128][4] = {
     K4(0), // 7A
     K4(0), // 7B
     K4(0), // 7C
-    K4(0), // 7D
-    K4(0), // 7E
+    { _K4(KEY_LGUI) }, // 7D
+    { _K4(KEY_RGUI) }, // 7E
     K4(0), // 7F
 };
 
