@@ -296,8 +296,27 @@ int gfx_timer_wns(int delay, int interval)
     return msg.param;
 }
 
+static int gfx_caption_wns(gfx_t *gfx, const char *title, unsigned icon)
+{
+    wns_caption_t cap;
+    if (gfx->close != gfx_close_wns)
+        return -1;
+    memset(&cap, 0, sizeof(cap));
+    WNS_MSG(cap.msg, WNS_CAPTION, __wnssct, gfx->uid, icon, 0, 0);
+    size_t len = strlen(title);
+    if (len >= WNS_TITLE_MAX) {
+        // Don't cut on the middle of a character
+        for (len = WNS_TITLE_MAX - 1; len > 0 && (title[len] & 0xc0) == 0x80;)
+            --len;
+    }
+    memcpy(cap.title, title, len);
+    int ret = sendto(__wnscnx.sock, (char *)&cap, sizeof(cap), 0, &__wnscnx.remote, __wnscnx.rlen);
+    return ret == sizeof(cap) ? 0 : -1;
+}
+
 gfx_ctx_t gfx_ctx_wns = {
     .open = gfx_open_wns,
     .poll = gfx_poll_wns,
     .timer = gfx_timer_wns,
+    .caption = gfx_caption_wns,
 };

@@ -1,6 +1,6 @@
 /*
  *      This file is part of the KoraOS project.
- *  Copyright (C) 2015-2021  <Fabien Bavent>
+ *  Copyright (C) 2015  <Fabien Bavent>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -553,6 +553,8 @@ static void test_script()
     ck_eq(win->seat->mouse_x, 12);
     ck_eq(win->seat->mouse_y, 34);
     ck_eq(win->width, 40);
+    ck_eq(gfx_set_caption(win, "Test", 0), -1); // This back-end has no title
+    ck_eq(gfx_set_caption(NULL, "Test", 0), -1);
     gfx_destroy(win);
     unlink(TMP ".in");
 }

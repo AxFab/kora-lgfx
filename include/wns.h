@@ -35,6 +35,7 @@
 
 typedef struct wns_cnx wns_cnx_t;
 typedef struct wns_msg wns_msg_t;
+typedef struct wns_caption wns_caption_t;
 
 struct wns_cnx {
     SOCKET sock;
@@ -53,6 +54,14 @@ struct wns_msg {
     int param3;
 };
 
+#define WNS_TITLE_MAX 64
+
+/* The only message with a text (UTF-8), which always ends with a zero */
+struct wns_caption {
+    wns_msg_t msg;
+    char title[WNS_TITLE_MAX];
+};
+
 enum {
     WNS_QUIT,
     WNS_HELLO,
@@ -68,6 +77,7 @@ enum {
     WNS_TIMER,
     WNS_TICK,
     WNS_EVENT,
+    WNS_CAPTION, // See wns_caption_t, param: icon
 };
 
 #define WNS_PORT 8765

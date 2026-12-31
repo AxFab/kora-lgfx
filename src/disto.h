@@ -1,6 +1,6 @@
 /*
  *      This file is part of the KoraOS project.
- *  Copyright (C) 2015-2021  <Fabien Bavent>
+ *  Copyright (C) 2015  <Fabien Bavent>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -41,6 +41,7 @@ struct gfx_ctx {
     int (*timer)(int delay, int interval);
     int (*seat)(int pid); // Optional, give the seat to a process or leave it (0)
     int (*cursor)(bool show); // Optional, show or hide the pointer of the mouse
+    int (*caption)(gfx_t *, const char *title, unsigned icon); // Optional, title of a window
 };
 
 int gfx_open_device(gfx_t *gfx, const char *path);

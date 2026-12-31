@@ -1,6 +1,6 @@
 /*
  *      This file is part of the KoraOS project.
- *  Copyright (C) 2015-2021  <Fabien Bavent>
+ *  Copyright (C) 2015  <Fabien Bavent>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -529,9 +529,18 @@ static int gfx_cursor_sdl(bool show)
     return SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE) < 0 ? -1 : 0;
 }
 
+static int gfx_caption_sdl(gfx_t *gfx, const char *title, unsigned icon)
+{
+    if (gfx->close != gfx_close_sdl)
+        return -1;
+    SDL_SetWindowTitle(((struct sdlwin *)gfx->fd)->window, title);
+    return 0;
+}
+
 gfx_ctx_t gfx_ctx_sdl = {
     .open = gfx_open_sdl,
     .poll = gfx_poll_sdl,
     .timer = gfx_timer_sdl,
     .cursor = gfx_cursor_sdl,
+    .caption = gfx_caption_sdl,
 };

@@ -1,6 +1,6 @@
 /*
  *      This file is part of the KoraOS project.
- *  Copyright (C) 2015-2021  <Fabien Bavent>
+ *  Copyright (C) 2015  <Fabien Bavent>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -217,7 +217,7 @@ LIBAPI int gfx_save_image(gfx_t *gfx, const char *path);
 
 /* Windows operations
 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=- */
-int gfx_set_caption(gfx_t *win, const char *title, unsigned icon);
+LIBAPI int gfx_set_caption(gfx_t *win, const char *title, unsigned icon); // UTF-8, -1 if there is no title
 int gfx_title(gfx_t *win, char *buf, int len);
 unsigned gfx_icon(gfx_t *win);
 int gfx_set_position(gfx_t *win, const gfx_placement_t *place);

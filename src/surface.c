@@ -1,6 +1,6 @@
 /*
  *      This file is part of the KoraOS project.
- *  Copyright (C) 2015-2021  <Fabien Bavent>
+ *  Copyright (C) 2015  <Fabien Bavent>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -87,6 +87,16 @@ LIBAPI gfx_t *gfx_create_window(int width, int height)
     free(gfx->seat);
     free(gfx);
     return NULL;
+}
+
+/* Title of a window, returns -1 when nothing displays it */
+LIBAPI int gfx_set_caption(gfx_t *win, const char *title, unsigned icon)
+{
+    gfx_ctx_t *ctx = gfx_context(NULL);
+    // Only for a window, a picture has no seat
+    if (win == NULL || title == NULL || win->seat == NULL || ctx->caption == NULL)
+        return -1;
+    return ctx->caption(win, title, icon);
 }
 
 LIBAPI gfx_t *gfx_create_surface(int width, int height)
